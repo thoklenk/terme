@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Terme umformen – Lehrkraft</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;--ink:#172824;--muted:#4b625b;--green:#145b4a;--line:#d5e0d9;--paper:#fff;--bg:#edf3ee;--ok:#1f7a4d;--okbg:#e3f3e8;--mid:#8a6a00;--midbg:#fdf3d4;--bad:#b4532a;--badbg:#fff1e5}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{width:min(1180px,100% - 32px);margin:clamp(20px,4vw,48px) auto}
+h1{font-size:clamp(1.8rem,4.5vw,2.8rem);line-height:1.05;margin:0 0 18px;letter-spacing:-.04em}
+h2{margin:0 0 12px;font-size:1.3rem}h3{margin:18px 0 8px;font-size:1.05rem}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,3vw,24px);margin-bottom:16px}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input,textarea{border:1px solid var(--line);border-radius:8px;padding:7px 11px;background:#fff}
+input,textarea{border-color:#a9bab1}
+button{cursor:pointer;font-weight:650}button:hover:not(:disabled),select:hover{border-color:var(--green)}button:disabled{opacity:.55;cursor:default}
+button.primary,button[aria-selected=true]{background:var(--green);color:#fff;border-color:var(--green)}
+button.danger{color:#8a2a12}button.small{padding:3px 9px;font-size:.85rem}
+:focus-visible{outline:3px solid #298e76;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:-6px 0 14px;color:var(--muted)}
+.topbar strong{color:var(--ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end}
+.filters label{display:flex;flex-direction:column;gap:3px;font-size:.85rem;font-weight:650;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:16px}
+.stat{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.stat b{display:block;font-size:1.6rem;line-height:1.2}.stat span{color:var(--muted);font-size:.88rem}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:720px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:.82rem;color:var(--muted);font-weight:700;white-space:nowrap;background:#f6f9f7;position:sticky;top:0}
+th button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+td.num,th.num{text-align:right;white-space:nowrap}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:#f4f8f5}
+.pct{display:inline-block;min-width:54px;padding:2px 7px;border-radius:6px;font-weight:650;text-align:right}
+.pct.good{background:var(--okbg);color:var(--ok)}.pct.mid{background:var(--midbg);color:var(--mid)}.pct.bad{background:var(--badbg);color:var(--bad)}
+.pct small{font-weight:400;color:var(--muted)}
+.muted{color:var(--muted)}.none{color:#9aa8a1}
+details{border:1px solid var(--line);border-radius:10px;margin:0 0 8px;background:#fff}
+summary{cursor:pointer;padding:9px 12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+summary .score{margin-left:auto;font-weight:700}
+.items{list-style:none;margin:0;padding:0 12px 10px}
+.items li{display:grid;grid-template-columns:24px 1fr;gap:2px 8px;padding:7px 0;border-top:1px solid var(--line)}
+.items .m{grid-row:span 2;font-weight:700;color:var(--ok)}.items li.wrong .m{color:var(--bad)}
+.items .q{font:600 1.02rem/1.4 Georgia,serif;overflow-wrap:anywhere}.items .d{color:var(--muted);font-size:.88rem;overflow-wrap:anywhere}
+.msg:not(:empty){border-radius:8px;padding:9px 13px;background:var(--okbg);margin:10px 0}.msg[data-state=error]{background:var(--badbg);color:#732d1e}
+.login{max-width:440px}.login label{display:block;font-weight:650;margin:12px 0 4px}.login input{width:100%;padding:10px 12px}
+.login .primary{margin-top:18px;width:100%;padding:11px}
+textarea{width:100%;min-height:150px;font-family:ui-monospace,monospace}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.pw{font-family:ui-monospace,monospace;font-weight:700}
+#print{display:none}
+@media print{
+  body{background:#fff}main{display:none}#print{display:block}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .acc{border:1.5px dashed #555;border-radius:8px;padding:12px 14px;break-inside:avoid;font-size:13pt}
+  .acc b{font-family:ui-monospace,monospace;font-size:14pt}.acc small{display:block;color:#444;font-size:9.5pt;margin-top:6px;overflow-wrap:anywhere}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Terme umformen – Lehrkraft</h1>
+
+<section class="card login" id="login" hidden aria-labelledby="loginTitle">
+<h2 id="loginTitle">Anmelden</h2>
+<p class="muted" id="notConfigured" hidden>Bitte zuerst die Datei <code>config.js</code> mit deinen Supabase-Daten ausfüllen (siehe Anleitung).</p>
+<form id="loginForm">
+<label for="codename">Codename</label>
+<input id="codename" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+<label for="password">Passwort</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button type="submit" class="primary" id="loginButton">Anmelden</button>
+</form>
+<p class="msg" id="loginError" data-state="error" role="alert"></p>
+</section>
+
+<div id="app" hidden>
+<div class="topbar"><span>Angemeldet als <strong id="whoami"></strong></span>
+<span class="row"><button type="button" id="reload">Aktualisieren</button><button type="button" id="logout">Abmelden</button></span></div>
+
+<div class="tabs" role="tablist" aria-label="Bereiche">
+<button type="button" role="tab" id="tab-overview" aria-controls="view-overview" aria-selected="true">Übersicht</button>
+<button type="button" role="tab" id="tab-rounds" aria-controls="view-rounds" aria-selected="false">Alle Runden</button>
+<button type="button" role="tab" id="tab-manage" aria-controls="view-manage" aria-selected="false">Schüler verwalten</button>
+</div>
+
+<section class="card" id="filterCard" aria-label="Filter">
+<div class="filters">
+<label>Klasse<select id="fClass"></select></label>
+<label>Zeitraum<select id="fRange">
+<option value="1">Heute</option><option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option>
+<option value="all">Alles</option><option value="custom">Eigener Zeitraum …</option></select></label>
+<label id="fFromWrap" hidden>von<input type="date" id="fFrom"></label>
+<label id="fToWrap" hidden>bis<input type="date" id="fTo"></label>
+<label>Übungsart<select id="fMode"><option value="">Alle</option></select></label>
+<label>Stufe<select id="fLevel"><option value="">Alle</option><option>Leicht</option><option>Mittel</option><option>Schwer</option></select></label>
+</div>
+</section>
+<p class="msg" id="loadMsg" role="status"></p>
+
+<!-- Übersicht -->
+<div id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
+<div class="stats" id="stats"></div>
+<section class="card">
+<h2>Schülerinnen und Schüler</h2>
+<p class="muted">Prozentwerte = Anteil richtig gelöster Aufgaben im gewählten Zeitraum; in Klammern die Anzahl der Aufgaben. Zeile anklicken für Details.</p>
+<div class="tablewrap"><table id="overviewTable"><thead></thead><tbody></tbody></table></div>
+</section>
+<section class="card" id="studentDetail" hidden tabindex="-1">
+<div class="row" style="justify-content:space-between"><h2 id="detailTitle"></h2><button type="button" id="closeDetail">Schließen</button></div>
+<div class="stats" id="detailStats"></div>
+<h3>Runden</h3>
+<div id="detailRounds"></div>
+</section>
+</div>
+
+<!-- Alle Runden -->
+<div id="view-rounds" role="tabpanel" aria-labelledby="tab-rounds" hidden>
+<section class="card">
+<div class="row" style="justify-content:space-between"><h2 id="roundsTitle">Alle Runden</h2>
+<span class="row"><button type="button" id="csvRounds">CSV: Runden</button><button type="button" id="csvItems">CSV: einzelne Aufgaben</button></span></div>
+<p class="muted">Runde anklicken, um alle Aufgaben mit den gewählten Antworten zu sehen.</p>
+<div id="roundsList"></div>
+</section>
+</div>
+
+<!-- Verwalten -->
+<div id="view-manage" role="tabpanel" aria-labelledby="tab-manage" hidden>
+<div class="grid2">
+<section class="card">
+<h2>Neue Konten anlegen</h2>
+<div class="row"><label>Klasse <input id="newClass" placeholder="z. B. 7b" size="8"></label></div>
+<p class="muted">Ein Codename pro Zeile (keine echten Namen!). Erlaubt: a–z, 0–9, Punkt, Minus, Unterstrich.</p>
+<div class="row" style="margin-bottom:8px"><label>Anzahl <input id="genCount" type="number" min="1" max="60" value="25" style="width:80px"></label>
+<button type="button" id="genNames">Codenamen erzeugen</button></div>
+<textarea id="newNames" aria-label="Codenamen" placeholder="7b-fuchs&#10;7b-adler&#10;…"></textarea>
+<div class="row" style="margin-top:10px"><button type="button" class="primary" id="createAccounts">Konten anlegen</button></div>
+<p class="msg" id="createMsg" role="status"></p>
+<div id="createdWrap" hidden>
+<h3>Neue Zugangsdaten</h3>
+<p class="muted"><strong>Wichtig:</strong> Die Passwörter werden nur jetzt angezeigt. Bitte drucken oder speichern.</p>
+<div class="row" style="margin-bottom:8px"><button type="button" id="printCreated">Zugangskärtchen drucken</button><button type="button" id="csvCreated">Als CSV speichern</button></div>
+<div class="tablewrap"><table id="createdTable" style="min-width:0"><thead><tr><th>Codename</th><th>Passwort</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+<section class="card">
+<h2>Vorhandene Konten</h2>
+<p class="muted">Passwort vergessen? „Neues Passwort“ erzeugt eines und zeigt es hier an.</p>
+<div class="tablewrap"><table id="accountsTable" style="min-width:0"><thead><tr><th>Codename</th><th>Klasse</th><th class="num">Runden</th><th>Aktionen</th></tr></thead><tbody></tbody></table></div>
+<p class="msg" id="manageMsg" role="status"></p>
+</section>
+</div>
+</div>
+</div>
+</main>
+<div id="print"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KINDS = ["Summen", "Produkte", "Ausmultiplizieren", "Ausklammern"];
+const MODES = ["Zusammenfassen von Summen", "Zusammenfassen von Produkten", "Ausmultiplizieren", "Ausklammern", "Gemischt"];
+const CFG = window.TERME_CONFIG || {};
+const configured = Boolean(window.supabase && CFG.supabaseUrl && CFG.supabaseKey && !/DEIN-/.test(CFG.supabaseUrl + CFG.supabaseKey));
+const db = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey) : null;
+const fmtDate = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
+const fmtDay = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+
+let me = null, students = [], allResults = [], sortKey = "codename", sortDir = 1, openStudent = null, created = [];
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.filter(c => c !== null && c !== undefined));
+  return node;
+}
+function pretty(text) {
+  return String(text).replace(/\^(\d+)/g, (_, d) => Array.from(d, x => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(x)]).join(""));
+}
+function normalizeCode(name) {
+  return name.trim().toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\s+/g, "-");
+}
+function toEmail(name) {
+  const n = name.trim().toLowerCase();
+  return n.includes("@") ? n : normalizeCode(n) + "@" + (CFG.emailDomain || "schueler.invalid");
+}
+function message(id, text, error = false) { $(id).dataset.state = error ? "error" : ""; $(id).textContent = text; }
+function pctBadge(right, total) {
+  if (!total) return el("span", { class: "none", text: "–" });
+  const p = Math.round(100 * right / total);
+  return el("span", { class: "pct " + (p >= 80 ? "good" : p >= 50 ? "mid" : "bad") }, p + " % ", el("small", { text: "(" + total + ")" }));
+}
+
+// ---------- Anmeldung ----------
+function showLogin(text = "") {
+  me = null;
+  $("app").hidden = true;
+  $("login").hidden = false;
+  message("loginError", text, true);
+  $("password").value = "";
+}
+async function afterLogin(user) {
+  const { data, error } = await db.from("profiles").select("codename, is_teacher").eq("id", user.id).maybeSingle();
+  if (error || !data || !data.is_teacher) {
+    await db.auth.signOut();
+    return showLogin("Dieses Konto ist kein Lehrkraft-Konto.");
+  }
+  me = { id: user.id, ...data };
+  $("whoami").textContent = me.codename;
+  $("login").hidden = true;
+  $("app").hidden = false;
+  await loadData();
+}
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!db) return;
+  $("loginButton").disabled = true;
+  message("loginError", "");
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email: toEmail($("codename").value), password: $("password").value });
+    if (error) message("loginError", /invalid/i.test(error.message) ? "Codename oder Passwort ist falsch." : "Anmeldung nicht möglich: " + error.message, true);
+    else await afterLogin(data.user);
+  } catch { message("loginError", "Keine Verbindung zum Server.", true); }
+  finally { $("loginButton").disabled = false; }
+});
+$("logout").addEventListener("click", async () => { await db.auth.signOut(); showLogin(); });
+
+// ---------- Daten laden ----------
+async function fetchAll(table, columns, order) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from(table).select(columns).order(order, { ascending: false }).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) return out;
+  }
+}
+async function loadData() {
+  message("loadMsg", "Daten werden geladen …");
+  try {
+    const [profiles, results] = await Promise.all([
+      fetchAll("profiles", "id, codename, klasse, is_teacher, created_at", "created_at"),
+      fetchAll("results", "id, user_id, created_at, mode, level, score, total, items", "created_at")
+    ]);
+    students = profiles.filter(p => !p.is_teacher);
+    const byId = new Map(profiles.map(p => [p.id, p]));
+    allResults = results.map(r => ({ ...r, who: byId.get(r.user_id) })).filter(r => r.who && !r.who.is_teacher);
+    message("loadMsg", "");
+    fillClassFilter();
+    render();
+  } catch (e) {
+    message("loadMsg", "Laden fehlgeschlagen: " + (e.message || e), true);
+  }
+}
+$("reload").addEventListener("click", loadData);
+
+// ---------- Filter ----------
+MODES.forEach(m => $("fMode").append(el("option", { text: m })));
+function fillClassFilter() {
+  const current = $("fClass").value;
+  const classes = [...new Set(students.map(s => s.klasse || ""))].sort((a, b) => a.localeCompare(b, "de", { numeric: true }));
+  $("fClass").replaceChildren(el("option", { value: "*", text: "Alle" }),
+    ...classes.map(c => el("option", { value: c, text: c || "(ohne Klasse)" })));
+  if ([...$("fClass").options].some(o => o.value === current)) $("fClass").value = current;
+}
+function range() {
+  const v = $("fRange").value;
+  if (v === "all") return [null, null];
+  if (v === "custom") {
+    const from = $("fFrom").value ? new Date($("fFrom").value + "T00:00:00") : null;
+    const to = $("fTo").value ? new Date($("fTo").value + "T23:59:59.999") : null;
+    return [from, to];
+  }
+  const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (Number(v) - 1));
+  return [start, null];
+}
+function filteredStudents() {
+  const c = $("fClass").value;
+  return students.filter(s => c === "*" || (s.klasse || "") === c);
+}
+function filteredResults() {
+  const ids = new Set(filteredStudents().map(s => s.id));
+  const [from, to] = range(), mode = $("fMode").value, level = $("fLevel").value;
+  return allResults.filter(r => ids.has(r.user_id) &&
+    (!from || new Date(r.created_at) >= from) && (!to || new Date(r.created_at) <= to) &&
+    (!mode || r.mode === mode) && (!level || r.level === level));
+}
+["fClass", "fRange", "fFrom", "fTo", "fMode", "fLevel"].forEach(id => $(id).addEventListener("change", () => {
+  const custom = $("fRange").value === "custom";
+  $("fFromWrap").hidden = $("fToWrap").hidden = !custom;
+  render();
+}));
+
+// ---------- Auswertung ----------
+function summarize(rounds) {
+  const s = { rounds: rounds.length, right: 0, total: 0, kinds: KINDS.map(() => ({ right: 0, total: 0 })), last: null };
+  for (const r of rounds) {
+    s.right += r.score; s.total += r.total;
+    for (const it of r.items || []) {
+      const k = s.kinds[it.k];
+      if (k) { k.total++; if (it.c) k.right++; }
+    }
+    if (!s.last || r.created_at > s.last) s.last = r.created_at;
+  }
+  return s;
+}
+function stat(value, label) { return el("div", { class: "stat" }, el("b", { text: value }), el("span", { text: label })); }
+
+function render() {
+  renderOverview();
+  renderRounds();
+  renderAccounts();
+  if (openStudent) renderDetail(openStudent);
+}
+function renderOverview() {
+  const list = filteredStudents(), results = filteredResults();
+  const byStudent = new Map(list.map(s => [s.id, []]));
+  results.forEach(r => byStudent.get(r.user_id)?.push(r));
+  const total = summarize(results);
+  const active = [...byStudent.values()].filter(r => r.length).length;
+  const weak = total.kinds.map((k, i) => ({ i, p: k.total ? k.right / k.total : 2 })).sort((a, b) => a.p - b.p)[0];
+  $("stats").replaceChildren(
+    stat(active + " / " + list.length, "Schüler mit mindestens einer Runde"),
+    stat(String(total.rounds), "abgeschlossene Runden"),
+    stat(total.total ? Math.round(100 * total.right / total.total) + " %" : "–", "Aufgaben richtig gelöst"),
+    stat(weak && weak.p <= 1 ? KINDS[weak.i] + " (" + Math.round(weak.p * 100) + " %)" : "–", "schwächster Aufgabentyp"));
+
+  const rows = list.map(s => ({ s, sum: summarize(byStudent.get(s.id)) }));
+  const value = ({ s, sum }) => sortKey === "codename" ? s.codename : sortKey === "klasse" ? (s.klasse || "") :
+    sortKey === "rounds" ? sum.rounds : sortKey === "pct" ? (sum.total ? sum.right / sum.total : -1) :
+    sortKey === "last" ? (sum.last || "") : (sum.kinds[sortKey].total ? sum.kinds[sortKey].right / sum.kinds[sortKey].total : -1);
+  rows.sort((a, b) => {
+    const x = value(a), y = value(b);
+    return (typeof x === "string" ? x.localeCompare(y, "de", { numeric: true }) : x - y) * sortDir;
+  });
+  const head = (key, label, num) => el("th", { class: num ? "num" : "", "aria-sort": sortKey === key ? (sortDir > 0 ? "ascending" : "descending") : "none" },
+    el("button", { type: "button", text: label + (sortKey === key ? (sortDir > 0 ? " ▲" : " ▼") : ""),
+      onclick: () => { sortDir = sortKey === key ? -sortDir : (typeof key === "number" || key === "rounds" || key === "pct" || key === "last" ? -1 : 1); sortKey = key; renderOverview(); } }));
+  $("overviewTable").tHead.replaceChildren(el("tr", {}, head("codename", "Codename"), head("klasse", "Klasse"), head("rounds", "Runden", true),
+    head("pct", "Gesamt", true), ...KINDS.map((k, i) => head(i, k, true)), head("last", "Zuletzt aktiv")));
+  $("overviewTable").tBodies[0].replaceChildren(...(rows.length ? rows.map(({ s, sum }) => el("tr", {
+      class: "click", tabindex: "0", title: "Details anzeigen",
+      onclick: () => showStudent(s.id), onkeydown: e => { if (e.key === "Enter") showStudent(s.id); } },
+    el("td", {}, el("strong", { text: s.codename })),
+    el("td", { text: s.klasse || "–" }),
+    el("td", { class: "num", text: String(sum.rounds) }),
+    el("td", { class: "num" }, pctBadge(sum.right, sum.total)),
+    ...sum.kinds.map(k => el("td", { class: "num" }, pctBadge(k.right, k.total))),
+    el("td", { class: sum.last ? "" : "none", text: sum.last ? fmtDate.format(new Date(sum.last)) : "noch nichts gemacht" })))
+    : [el("tr", {}, el("td", { colspan: "9", class: "muted", text: "Noch keine Schülerkonten. Lege sie unter „Schüler verwalten“ an." }))]));
+}
+function roundDetails(r, showWho) {
+  const items = el("ol", { class: "items" }, ...(r.items || []).map(it => el("li", { class: it.c ? "" : "wrong" },
+    el("span", { class: "m", text: it.c ? "✓" : "✗" }),
+    el("span", { class: "q", text: pretty(it.q) }),
+    el("span", { class: "d", text: (KINDS[it.k] ? KINDS[it.k] + " · " : "") + "Antwort: " + pretty(it.a) + (it.c ? "" : " · richtig: " + pretty(it.s)) }))));
+  const del = el("button", { type: "button", class: "small danger", text: "Runde löschen", onclick: async () => {
+    if (!confirm("Diese Runde wirklich löschen?")) return;
+    const { error } = await db.from("results").delete().eq("id", r.id);
+    if (error) return alert("Löschen fehlgeschlagen: " + error.message);
+    allResults = allResults.filter(x => x.id !== r.id);
+    render();
+  } });
+  return el("details", {},
+    el("summary", {},
+      el("span", { text: fmtDate.format(new Date(r.created_at)) }),
+      showWho ? el("strong", { text: r.who.codename + (r.who.klasse ? " (" + r.who.klasse + ")" : "") }) : null,
+      el("span", { text: r.mode + " · " + r.level }),
+      el("span", { class: "score" }, pctBadge(r.score, r.total), " ", r.score + " / " + r.total)),
+    items, el("div", { style: "padding:0 12px 10px" }, del));
+}
+function showStudent(id) {
+  openStudent = id;
+  renderDetail(id);
+  $("studentDetail").hidden = false;
+  $("studentDetail").focus();
+  $("studentDetail").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function renderDetail(id) {
+  const s = students.find(x => x.id === id);
+  if (!s) { $("studentDetail").hidden = true; openStudent = null; return; }
+  const rounds = filteredResults().filter(r => r.user_id === id);
+  const sum = summarize(rounds);
+  $("detailTitle").textContent = s.codename + (s.klasse ? " · " + s.klasse : "");
+  $("detailStats").replaceChildren(
+    stat(String(sum.rounds), "Runden im Zeitraum"),
+    stat(sum.total ? Math.round(100 * sum.right / sum.total) + " %" : "–", "Aufgaben richtig"),
+    ...sum.kinds.map((k, i) => stat(k.total ? Math.round(100 * k.right / k.total) + " %" : "–", KINDS[i] + (k.total ? " (" + k.total + " Aufg.)" : ""))));
+  $("detailRounds").replaceChildren(...(rounds.length ? rounds.map(r => roundDetails(r, false)) : [el("p", { class: "muted", text: "Im gewählten Zeitraum keine Runden." })]));
+}
+$("closeDetail").addEventListener("click", () => { $("studentDetail").hidden = true; openStudent = null; });
+
+function renderRounds() {
+  const results = filteredResults();
+  $("roundsTitle").textContent = "Alle Runden (" + results.length + ")";
+  const shown = results.slice(0, 300);
+  $("roundsList").replaceChildren(...(shown.length ? shown.map(r => roundDetails(r, true)) : [el("p", { class: "muted", text: "Keine Runden für diese Auswahl." })]),
+    results.length > shown.length ? el("p", { class: "muted", text: "Es werden die neuesten 300 angezeigt. Die CSV-Dateien enthalten alle." }) : null);
+}
+
+// ---------- CSV ----------
+function downloadCSV(name, rows) {
+  const esc = v => { const t = String(v ?? ""); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const text = "﻿" + rows.map(r => r.map(esc).join(";")).join("\r\n");
+  const a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+$("csvRounds").addEventListener("click", () => downloadCSV("runden-" + stamp() + ".csv", [
+  ["Datum", "Uhrzeit", "Codename", "Klasse", "Übungsart", "Stufe", "Richtig", "Aufgaben", "Prozent"],
+  ...filteredResults().map(r => { const d = new Date(r.created_at); return [fmtDay.format(d), d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }),
+    r.who.codename, r.who.klasse || "", r.mode, r.level, r.score, r.total, Math.round(100 * r.score / r.total)]; })]));
+$("csvItems").addEventListener("click", () => downloadCSV("aufgaben-" + stamp() + ".csv", [
+  ["Datum", "Codename", "Klasse", "Übungsart", "Stufe", "Nr.", "Aufgabentyp", "Aufgabe", "Antwort", "Lösung", "Richtig"],
+  ...filteredResults().flatMap(r => (r.items || []).map((it, i) => [fmtDate.format(new Date(r.created_at)), r.who.codename, r.who.klasse || "",
+    r.mode, r.level, i + 1, KINDS[it.k] || "", pretty(it.q), pretty(it.a), pretty(it.s), it.c ? "ja" : "nein"]))]));
+
+// ---------- Konten verwalten ----------
+function password() {
+  const c = "bdfgkmnprstvz", v = "aeiou", r = new Uint32Array(8);
+  crypto.getRandomValues(r);
+  let p = "";
+  for (let i = 0; i < 3; i++) p += c[r[i * 2] % c.length] + v[r[i * 2 + 1] % v.length];
+  return p + String(r[6] % 90 + 10);
+}
+const ANIMALS = ["adler","ameise","bär","biber","dachs","delfin","elch","eule","falke","fuchs","gans","gecko","hase","hirsch","igel","jaguar","kauz","koala","kranich","lama","luchs","löwe","marder","maus","möwe","otter","panda","pinguin","puma","rabe","reh","robbe","schwan","specht","storch","tiger","uhu","wal","wiesel","wolf","zebra","yak","orca","lemur","kolibri","lachs","hummel","star","fink","kiwi"];
+$("genNames").addEventListener("click", () => {
+  const n = Math.max(1, Math.min(60, Number($("genCount").value) || 25));
+  const prefix = normalizeCode($("newClass").value).replace(/[^a-z0-9._-]/g, "");
+  const taken = new Set([...students.map(s => s.codename), ...$("newNames").value.split(/\n/).map(x => normalizeCode(x))]);
+  const out = [];
+  const animals = [...ANIMALS].sort(() => Math.random() - .5);
+  for (let i = 0; out.length < n && i < 2000; i++) {
+    const base = animals[i % animals.length] + (i >= animals.length ? Math.floor(i / animals.length) + 1 : "");
+    const name = normalizeCode((prefix ? prefix + "-" : "") + base);
+    if (!taken.has(name)) { taken.add(name); out.push(name); }
+  }
+  const existing = $("newNames").value.trim();
+  $("newNames").value = (existing ? existing + "\n" : "") + out.join("\n");
+});
+$("createAccounts").addEventListener("click", async () => {
+  const names = [...new Set($("newNames").value.split(/\n/).map(normalizeCode).filter(Boolean))];
+  if (!names.length) return message("createMsg", "Bitte mindestens einen Codenamen eintragen.", true);
+  const bad = names.filter(n => !/^[a-z0-9][a-z0-9._-]{1,29}$/.test(n));
+  if (bad.length) return message("createMsg", "Ungültige Codenamen: " + bad.join(", ") + " (2–30 Zeichen; a–z, 0–9, Punkt, Minus, Unterstrich).", true);
+  const klasse = $("newClass").value.trim();
+  $("createAccounts").disabled = true;
+  created = [];
+  for (const [i, name] of names.entries()) {
+    message("createMsg", "Lege Konto " + (i + 1) + " von " + names.length + " an …");
+    const pw = password();
+    const { error } = await db.rpc("create_student", { p_codename: name, p_password: pw, p_klasse: klasse });
+    created.push({ name, pw: error ? "" : pw, klasse, status: error ? error.message : "angelegt" });
+  }
+  $("createAccounts").disabled = false;
+  const ok = created.filter(c => c.pw).length;
+  message("createMsg", ok + " von " + names.length + " Konten angelegt." + (ok < names.length ? " Bei den anderen steht der Grund in der Tabelle." : ""), ok < names.length);
+  if (ok) $("newNames").value = created.filter(c => !c.pw).map(c => c.name).join("\n");
+  $("createdTable").tBodies[0].replaceChildren(...created.map(c => el("tr", {},
+    el("td", {}, el("strong", { text: c.name })), el("td", { class: "pw", text: c.pw || "–" }), el("td", { text: c.status }))));
+  $("createdWrap").hidden = false;
+  await loadData();
+});
+function studentURL() { return new URL("./", location.href).href; }
+function printCards(list) {
+  $("print").replaceChildren(el("div", { class: "cards" }, ...list.map(c => el("div", { class: "acc" },
+    "Codename: ", el("b", { text: c.name }), el("br"), "Passwort: ", el("b", { text: c.pw }),
+    el("small", { text: (c.klasse ? "Klasse " + c.klasse + " · " : "") + "Terme umformen: " + studentURL() })))));
+  window.print();
+}
+$("printCreated").addEventListener("click", () => printCards(created.filter(c => c.pw)));
+$("csvCreated").addEventListener("click", () => downloadCSV("zugangsdaten-" + stamp() + ".csv",
+  [["Codename", "Passwort", "Klasse"], ...created.filter(c => c.pw).map(c => [c.name, c.pw, c.klasse])]));
+
+function renderAccounts() {
+  const counts = new Map();
+  allResults.forEach(r => counts.set(r.user_id, (counts.get(r.user_id) || 0) + 1));
+  const list = filteredStudents().sort((a, b) => (a.klasse || "").localeCompare(b.klasse || "", "de", { numeric: true }) || a.codename.localeCompare(b.codename, "de", { numeric: true }));
+  $("accountsTable").tBodies[0].replaceChildren(...(list.length ? list.map(s => {
+    const pwCell = el("span", { class: "pw" });
+    return el("tr", {},
+      el("td", {}, el("strong", { text: s.codename }), " ", pwCell),
+      el("td", { text: s.klasse || "–" }),
+      el("td", { class: "num", text: String(counts.get(s.id) || 0) }),
+      el("td", {}, el("span", { class: "row" },
+        el("button", { type: "button", class: "small", text: "Neues Passwort", onclick: async () => {
+          if (!confirm("Für " + s.codename + " ein neues Passwort erzeugen? Das alte gilt dann nicht mehr.")) return;
+          const pw = password();
+          const { error } = await db.rpc("reset_student_password", { p_codename: s.codename, p_password: pw });
+          if (error) return message("manageMsg", error.message, true);
+          pwCell.textContent = "→ neues Passwort: " + pw;
+          message("manageMsg", "Neues Passwort für " + s.codename + ": " + pw);
+        } }),
+        el("button", { type: "button", class: "small", text: "Klasse ändern", onclick: async () => {
+          const k = prompt("Neue Klasse für " + s.codename + ":", s.klasse || "");
+          if (k === null) return;
+          const { error } = await db.rpc("set_student_class", { p_codename: s.codename, p_klasse: k });
+          if (error) return message("manageMsg", error.message, true);
+          await loadData();
+        } }),
+        el("button", { type: "button", class: "small danger", text: "Löschen", onclick: async () => {
+          if (!confirm("Konto " + s.codename + " mit allen Ergebnissen endgültig löschen? Das kann nicht rückgängig gemacht werden.")) return;
+          const { error } = await db.rpc("delete_student", { p_codename: s.codename });
+          if (error) return message("manageMsg", error.message, true);
+          message("manageMsg", s.codename + " wurde gelöscht.");
+          await loadData();
+        } }))));
+  }) : [el("tr", {}, el("td", { colspan: "4", class: "muted", text: "Keine Konten in dieser Klasse." }))]));
+}
+
+// ---------- Reiter ----------
+const TABS = ["overview", "rounds", "manage"];
+TABS.forEach(t => $("tab-" + t).addEventListener("click", () => {
+  TABS.forEach(x => { $("tab-" + x).setAttribute("aria-selected", x === t); $("view-" + x).hidden = x !== t; });
+  $("filterCard").querySelectorAll("label").forEach(l => {
+    const zeit = l.querySelector("#fRange,#fFrom,#fTo,#fMode,#fLevel");
+    if (zeit) l.style.visibility = t === "manage" ? "hidden" : "";
+  });
+}));
+
+// ---------- Start ----------
+(async () => {
+  if (!db) { $("login").hidden = false; $("notConfigured").hidden = false; $("loginButton").disabled = true; return; }
+  try {
+    const { data } = await db.auth.getSession();
+    if (data.session) return await afterLogin(data.session.user);
+  } catch {}
+  showLogin();
+})();
+</script>
+</body>
+</html>

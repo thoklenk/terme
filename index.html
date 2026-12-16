@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terme umformen</title>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;--ink:#172824;--muted:#4b625b;--green:#145b4a;--line:#d5e0d9;--paper:#fff;--bg:#edf3ee;--ok:#1f7a4d;--okbg:#e3f3e8;--bad:#b4532a;--badbg:#fff1e5}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(920px,100% - 32px);margin:clamp(24px,6vw,72px) auto}
+h1{font-size:clamp(2rem,6vw,3.8rem);line-height:1.04;margin:0 0 24px;letter-spacing:-.05em}
+h2{margin:0 0 6px;font-size:1.6rem}
+.setup,.card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,4vw,30px);margin-bottom:16px}
+.tabs,.options,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;color:inherit}button,select{border:1px solid var(--line);border-radius:8px;padding:8px 13px;background:white}
+button{cursor:pointer;font-weight:650}button:hover,select:hover{border-color:var(--green)}button.primary,button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+:focus-visible{outline:3px solid #298e76;outline-offset:3px}.options{margin-top:16px;gap:10px 14px}
+.status{display:flex;gap:15px;align-items:center;color:var(--muted);font-weight:650}
+progress{width:100%;height:12px;accent-color:var(--green)}.status span{white-space:nowrap}
+#instruction{margin:18px 0 8px}.term{background:#f2f6f3;padding:16px 18px;border-radius:10px;font:600 clamp(1.35rem,4vw,2.1rem)/1.4 Georgia,serif;overflow-wrap:anywhere;margin:0 0 18px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:0 0 14px}
+.choice{display:flex;gap:12px;align-items:center;text-align:left;padding:14px 16px;border:2px solid var(--line);border-radius:12px;background:#fff;font:600 clamp(1.1rem,3vw,1.4rem)/1.35 Georgia,serif;overflow-wrap:anywhere}
+.choice .key{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#eef3ef;color:var(--muted);font:700 .85rem system-ui,sans-serif}
+.choice:hover:not(:disabled){border-color:var(--green);background:#f6faf7}
+.choice:disabled{cursor:default;color:inherit}
+.choice.is-correct{border-color:var(--ok);background:var(--okbg)}.choice.is-correct .key{background:var(--ok);color:#fff}
+.choice.is-wrong{border-color:var(--bad);background:var(--badbg)}.choice.is-wrong .key{background:var(--bad);color:#fff}
+.choice.dim{opacity:.5}
+.hint{margin:0 0 6px;font-size:.88rem;color:var(--muted)}
+#feedback:not(:empty){border-radius:8px;padding:10px 14px;background:var(--okbg);margin:0 0 14px}#feedback[data-state=wrong]{background:var(--badbg);color:#732d1e}
+.scorebar{height:14px;border-radius:7px;background:#e4ece6;overflow:hidden;margin:12px 0 6px}.scorebar div{height:100%;background:var(--green);border-radius:7px}
+#verdict{color:var(--muted);margin:0 0 18px}
+ol{padding-left:0;list-style:none;margin:0 0 20px}li{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+li .mark{grid-row:span 3;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700;color:#fff;background:var(--ok)}li.wrong .mark{background:var(--bad)}
+li .q{font:600 1.15rem/1.4 Georgia,serif}li .meta{color:var(--muted);font-size:.9rem}
+.userbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:-8px 0 16px;color:var(--muted)}
+.userbar strong{color:var(--ink)}.userbar button{padding:6px 11px;font-size:.92rem}
+.login{max-width:440px}.login label{display:block;font-weight:650;margin:12px 0 4px}
+.login input{width:100%;font:inherit;border:1px solid #879d92;border-radius:8px;padding:10px 12px}
+.login .primary{margin-top:18px;width:100%;padding:11px}
+.notice{background:#fff8e1;border:1px solid #ecd9a0;border-radius:10px;padding:10px 14px;margin:0 0 16px;color:#5c4a12}
+#loginError:not(:empty),#saveStatus[data-state=error]{color:#732d1e;background:var(--badbg);border-radius:8px;padding:8px 12px;margin:14px 0 0}
+#saveStatus{margin:0 0 16px;font-weight:600;color:var(--muted)}#saveStatus[data-state=ok]{color:var(--ok)}
+#history ul{list-style:none;padding:0;margin:0}#history li{display:flex;justify-content:space-between;gap:12px;grid-template-columns:none;padding:8px 0}
+#history .when{color:var(--muted);font-size:.9rem}#history .pts{font-weight:700;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+<h1>Terme umformen</h1>
+<section class="card login" id="login" hidden aria-labelledby="loginTitle">
+<h2 id="loginTitle">Anmelden</h2>
+<form id="loginForm">
+<label for="codename">Codename</label>
+<input id="codename" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+<label for="password">Passwort</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<button type="submit" class="primary" id="loginButton">Anmelden</button>
+</form>
+<p id="loginError" role="alert"></p>
+</section>
+<div id="app" hidden>
+<p class="notice" id="offline" hidden>Das Speichern ist noch nicht eingerichtet (Datei config.js). Du kannst trotzdem üben – die Ergebnisse werden aber nicht gespeichert.</p>
+<div class="userbar" id="userbar" hidden><span>Angemeldet als <strong id="whoami"></strong></span><button type="button" id="logout">Abmelden</button></div>
+<section class="setup" aria-label="Runde einstellen">
+<div class="tabs" id="tabs" role="group" aria-label="Übungsart"></div>
+<div class="options">
+<label for="level">Schwierigkeitsgrad</label>
+<select id="level"><option value="0">Leicht</option><option value="1">Mittel</option><option value="2">Schwer</option></select>
+<button type="button" class="primary" id="start">Neue Runde</button>
+</div>
+</section>
+<section class="card" id="exercise" aria-label="Aufgabe">
+<div class="status"><span id="counter"></span><progress id="progress" max="10" value="0" aria-label="Bearbeitete Aufgaben"></progress></div>
+<p id="instruction"></p>
+<div class="term" id="term"></div>
+<div class="choices" id="choices" role="group" aria-label="Antwortmöglichkeiten"></div>
+<p class="hint">Klicke auf das richtige Ergebnis oder drücke die Tasten 1 bis 4.</p>
+<p id="feedback" role="status"></p>
+<div class="actions"><button type="button" class="primary" id="next" hidden>Weiter</button></div>
+</section>
+<section class="card" id="summary" hidden>
+<h2 id="score" tabindex="-1"></h2>
+<div class="scorebar" aria-hidden="true"><div id="scorefill"></div></div>
+<p id="verdict"></p>
+<p id="saveStatus" role="status"></p>
+<ol id="review"></ol>
+<button type="button" class="primary" id="repeat">Neue Runde</button>
+</section>
+<section class="card" id="history" hidden aria-labelledby="historyTitle">
+<h2 id="historyTitle">Deine letzten Runden</h2>
+<ul id="historyList"></ul>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+const kinds = ["Zusammenfassen von Summen", "Zusammenfassen von Produkten", "Ausmultiplizieren", "Ausklammern", "Gemischt"];
+const instructions = [
+  "Fasse gleichartige Summanden zusammen. Welcher Term ist richtig?",
+  "Fasse das Produkt zu einem einzigen Produkt aus Zahl und Variablenpotenzen zusammen. Welcher Term ist richtig?",
+  "Multipliziere aus und fasse gleichartige Summanden zusammen. Welcher Term ist richtig?",
+  "Klammere den größten gemeinsamen Faktor aus (größter gemeinsamer Zahlenteiler und alle gemeinsamen Variablenpotenzen). Welcher Term ist richtig?",
+  "Fasse zusammen, multipliziere aus oder klammere den größten gemeinsamen Faktor aus. Welcher Term ist richtig?"
+];
+const $ = id => document.getElementById(id);
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const rand = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+const r6 = n => Math.round(n * 1e6) / 1e6;
+function shuffle(list) {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = rand(0, i);
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+const vars = "xyz";
+const constant = [0, 0, 0];
+const decimals = [0.2, 0.4, 0.5, 0.6, 0.8, 1.2, 1.5, 2.5, 0.25, 0.75, 1.25, 3.5];
+// Einstellungen je Stufe. Leicht = früheres Mittel, Mittel = neu (zwischen Leicht und Schwer), Schwer unverändert.
+const LEVELS = [
+  { maxCoeff: 9,  terms: [[2,0,0],[1,1,0],[0,2,0],[1,0,0],[0,1,0]], sorts: [2,2], factorParts: 3, productCoeff: 5, productMax: 100,
+    baseExp: [1,2], power: [2,3], outsideN: [2,6], outsideExp: [[1,2],[0,1]], insideTerms: [2,2],
+    split: [.3,.15], decimalShare: 0 },
+  { maxCoeff: 10, terms: [[2,0,0],[1,1,0],[0,2,0],[1,0,0],[0,1,0],[2,1,0],[1,2,0]], sorts: [2,3], factorParts: 3, productCoeff: 6, productMax: 150,
+    baseExp: [1,2], power: [2,3], outsideN: [2,6], outsideExp: [[1,2],[0,2]], insideTerms: [2,3],
+    split: [.45,.2], decimalShare: .4 },
+  { maxCoeff: 12, terms: [[3,0,0],[0,2,0],[2,1,0],[0,0,2],[1,1,1],[0,1,2]], sorts: [3,3], factorParts: 3, productCoeff: 6, productMax: 250,
+    baseExp: [1,3], power: [2,4], outsideN: [2,7], outsideExp: [[1,3],[0,2]], insideTerms: [3,3],
+    split: [.55,.3], decimalShare: .7 }
+];
+const span = ([a,b]) => rand(a,b);
+function coeff(level, decimal = false) {
+  const magnitude = decimal ? pick(decimals) : rand(1, LEVELS[level].maxCoeff);
+  return magnitude * (Math.random() < .44 ? -1 : 1);
+}
+function mono(n, p = constant) { return { n: r6(n), p: [...p] }; }
+function multiply(a, b) { return mono(a.n * b.n, a.p.map((v, i) => v + b.p[i])); }
+function fold(list) {
+  const sums = new Map();
+  for (const {n, p} of list) {
+    const key = p.join(",");
+    sums.set(key, r6((sums.get(key) || 0) + n));
+  }
+  return [...sums].filter(([,n]) => n !== 0).map(([key,n]) => mono(n,key.split(",").map(Number)));
+}
+function signature(list) {
+  return fold(list).map(m => m.p.join(",") + ":" + m.n).sort().join(";");
+}
+
+// Variablen einer Aufgabe in zufälliger Reihenfolge schreiben (yx statt xy),
+// bei "Schwer" manchmal auch mit getrennter Potenz (xyx statt x²y).
+// Zerlegt eine Hochzahl zufällig in 2–3 Teile, z. B. 3 → [1,2] oder [1,1,1].
+function splitPower(v) {
+  const pieces = [];
+  let rest = v, count = rand(2, Math.min(v, 3));
+  while (count > 1) { const part = rand(1, rest - count + 1); pieces.push(part); rest -= part; count--; }
+  pieces.push(rest);
+  return shuffle(pieces);
+}
+function letters(p, scramble) {
+  let factors = p.map((v,i) => [vars[i], v]).filter(([,v]) => v > 0);
+  if (!scramble) return factors.map(([l,v]) => l + (v === 1 ? "" : "^" + v)).join("");
+  const level = scramble.level;
+  const splittable = factors.filter(([,v]) => v >= 2);
+  const splitChance = LEVELS[level].split[factors.length > 1 ? 0 : 1];
+  if (splittable.length && Math.random() < splitChance) {
+    // Potenz aufteilen, Teile an zufällige Stellen setzen (z. B. xyx, x²yx, xyzx, xxy)
+    const [letter, v] = pick(splittable);
+    const others = shuffle(factors.filter(f => f[0] !== letter));
+    const pieces = splitPower(v).map(k => [letter, k]);
+    let best;
+    for (let t = 0; t < 12; t++) {
+      const seq = [...others];
+      for (const piece of pieces) seq.splice(rand(0, seq.length), 0, piece);
+      const adjacent = seq.some((f,i) => i && f[0] === seq[i-1][0]);
+      best = seq;
+      if (!adjacent || !others.length || Math.random() < .15) break;
+    }
+    factors = best;
+  } else if (factors.length > 1 && Math.random() < .65) {
+    const sorted = factors.map(f => f[0]).join("");
+    do shuffle(factors); while (factors.map(f => f[0]).join("") === sorted);
+  }
+  return factors.map(([l,v]) => l + (v === 1 ? "" : "^" + v)).join("");
+}
+function body({n,p}, scramble) {
+  const l = letters(p, scramble);
+  return (Math.abs(n) === 1 && l ? "" : String(Math.abs(n)).replace(".", ",")) + l;
+}
+function sum(list, scramble = null) {
+  return list.map((m,i) => (i ? (m.n < 0 ? " − " : " + ") : (m.n < 0 ? "−" : "")) + body(m, scramble)).join("") || "0";
+}
+
+function task(kind, level, decimal = false) {
+  const q = {level};   // Darstellung der Aufgabe: Variablen gemischt
+  const cfg = LEVELS[level];
+  if (kind === 0) {
+    const patterns = shuffle([...cfg.terms]);
+    // Wie viele gleichartige Summanden pro Sorte: oft 3 oder 4 von einer Sorte
+    const sorts = patterns.slice(0, span(cfg.sorts));
+    const sizes = sorts.map((_, i) => i === 0 ? (Math.random() < .7 ? rand(3, 4) : 2)
+      : (Math.random() < .25 ? 3 : rand(1, 2)));
+    const pool = sorts.flatMap((p, i) => Array(sizes[i]).fill(p));
+    const list = pool.map((p, i) => mono(coeff(level, decimal && (i === 0 || Math.random() < .5)), p));
+    list.push(mono(pick([-1,1])));
+    const total = fold(list);
+    return { question: sum(shuffle(list), q), solution: sum(total), total, kind, list };
+  }
+  if (kind === 1) {
+    // Kleine Zahlen bei Produkten: Basis der Potenz 1–3, übrige Faktoren klein,
+    // und das Ergebnis bleibt unter einer Obergrenze je Stufe.
+    const makeRaw = () => Array.from({length: cfg.factorParts}, (_,i) => {
+      const p = i === 0 ? [span(cfg.baseExp),0,0] : pick(cfg.terms);
+      const sign = Math.random() < .44 ? -1 : 1;
+      const useDecimal = decimal && i > 0 && (i === 1 || Math.random() < .5);
+      const n = i === 0 ? (p[0] === 1 ? rand(2, 3) : rand(1, 3)) * sign : useDecimal ? pick([0.5, 1.5, 2.5, 0.25, 0.2]) * sign : rand(1, cfg.productCoeff) * sign;
+      const power = i === 0 ? span(cfg.power) : 1;
+      return { m: mono(n, p), power };
+    });
+    const value = r => Math.abs(r.reduce((a,{m,power}) => a * m.n ** power, 1));
+    let raw, tries = 0;
+    do raw = makeRaw(); while (++tries < 80 && (value(raw) > cfg.productMax || value(raw) === 1));
+    const parts = raw.map(({m, power}) => {
+      const str = sum([m], q);
+      return power > 1 ? "(" + str + ")^" + power : m.n < 0 ? "(" + str + ")" : str;
+    });
+    const total = [raw.reduce((a,{m,power}) => multiply(a, mono(m.n ** power, m.p.map(v => v * power))), mono(1))];
+    return { question: parts.join(" · "), solution: sum(total), total, kind, raw };
+  }
+
+  const decOutside = decimal && Math.random() < .5;
+  const decInside = decimal && !decOutside ? true : false;
+  const outside = mono(decOutside ? coeff(level, true) : span(cfg.outsideN) * (Math.random() < .4 ? -1 : 1),
+    [span(cfg.outsideExp[0]), span(cfg.outsideExp[1]), 0]);
+  const patterns = shuffle([...cfg.terms]);
+  const inside = shuffle([mono(pick([-1,1])), ...patterns.slice(0,span(cfg.insideTerms)).map((p,i) => mono(coeff(level, decInside && i === 0),p))]);
+  const total = inside.map(m => multiply(m,outside));
+  const factoredText = sum([outside]) + "(" + sum(inside) + ")";
+  if (kind === 2) {
+    const question = Math.random() < .65 ? sum([outside], q) + "(" + sum(inside, q) + ")" : "(" + sum(inside, q) + ") · (" + sum([outside], q) + ")";
+    return {question, solution:sum(total), total, kind, outside, inside};
+  }
+  const common = mono(Math.abs(outside.n),outside.p);
+  return {question:sum(shuffle([...total]), q), solution:factoredText, total, kind, common, outside, inside};
+}
+
+// ---------- Falsche Antwortmöglichkeiten (typische Fehler) ----------
+function mutateList(list) {
+  const copy = list.map(m => mono(m.n, m.p));
+  const m = pick(copy);
+  const choice = rand(0, 2);
+  if (choice === 0) m.n = -m.n;
+  else if (choice === 1) m.n = r6(m.n + pick([1,2,-1,-2]) * (Number.isInteger(m.n) ? 1 : pick([1,.5])));
+  else {
+    const present = m.p.map((v,i) => v ? i : -1).filter(i => i >= 0);
+    if (!present.length) m.n = r6(m.n + pick([1,-1]));
+    else { const i = pick(present); m.p[i] += m.p[i] > 1 && Math.random() < .5 ? -1 : 1; }
+  }
+  return fold(copy);
+}
+function listOptions(item, classics) {
+  const opts = [{text:item.solution, correct:true}];
+  const texts = new Set([item.solution]), sigs = new Set([signature(item.total)]);
+  const add = list => {
+    if (!list) return;
+    list = fold(list);
+    if (!list.length) return;
+    const s = signature(list), text = sum(list);
+    if (sigs.has(s) || texts.has(text)) return;
+    sigs.add(s); texts.add(text);
+    opts.push({text, correct:false});
+  };
+  for (const c of shuffle(classics)) { if (opts.length >= 4) break; add(c); }
+  for (let t = 0; opts.length < 4 && t < 300; t++) add(mutateList(item.total));
+  return shuffle(opts);
+}
+function sumClassics(item) {
+  const list = item.list, out = [], total = item.total;
+  const k = rand(0, list.length - 1);
+  out.push(list.map((m,i) => i === k ? mono(-m.n, m.p) : m));            // Vorzeichenfehler
+  out.push(list.filter((_,i) => i !== rand(0, list.length - 1)));          // Summand vergessen
+  if (total.length > 1) {                                                   // ungleichartige Summanden addiert
+    const [a, b] = shuffle([...total]).slice(0, 2);
+    const keep = a.p.some(Boolean) ? a.p : b.p;
+    out.push([...total.filter(m => m !== a && m !== b), mono(a.n + b.n, keep)]);
+  }
+  return out;
+}
+function productClassics(item) {
+  const {raw, total} = item, [t] = total, out = [];
+  const prod = arr => [arr.reduce((a,b) => multiply(a,b), mono(1))];
+  if (raw.some(r => r.power > 1)) {
+    out.push(prod(raw.map(({m,power}) => mono(m.n, m.p.map(v => v * power)))));            // Zahl nicht potenziert
+    out.push(prod(raw.map(({m,power}) => mono(m.n * power, m.p.map(v => v * power)))));    // Zahl mal Exponent
+    out.push(prod(raw.map(({m,power}) => mono(m.n ** power, m.p.map(v => v ? v + power : 0))))); // Exponenten addiert
+  }
+  const powered = raw.map(({m,power}) => mono(m.n ** power, m.p.map(v => v * power)));
+  out.push([mono(powered.reduce((s,m) => s + m.n, 0), t.p)]);                                 // Zahlen addiert
+  out.push([mono(t.n, vars.split("").map((_,i) => powered.reduce((s,m) => m.p[i] ? (s || 1) * m.p[i] : s, 0)))]); // Exponenten multipliziert
+  out.push([mono(-t.n, t.p)]);                                                                 // Vorzeichenfehler
+  return out;
+}
+function expandClassics(item) {
+  const {outside:O, inside, total} = item, out = [];
+  const k = rand(0, inside.length - 1);
+  out.push(inside.map((m,i) => i === k ? m : multiply(m,O)));                   // einen Summanden nicht multipliziert
+  out.push(total.map((m,i) => i === k ? mono(-m.n, m.p) : m));                   // Vorzeichenfehler
+  if (O.p.some(Boolean)) out.push(inside.map((m,i) => i === k ? mono(m.n * O.n, m.p) : multiply(m,O))); // Variable vergessen
+  return out;
+}
+function factorOptions(item) {
+  const {outside:O, inside, total, common} = item;
+  const opts = [{text:item.solution, correct:true}], texts = new Set([item.solution]);
+  const add = (o, ins) => {
+    ins = fold(ins);
+    if (!ins.length) return;
+    const text = sum([o]) + "(" + sum(ins) + ")";
+    if (texts.has(text)) return;
+    const equal = signature(ins.map(m => multiply(m,o))) === signature(total);
+    const greatest = Math.abs(o.n) === common.n && o.p.every((v,i) => v === common.p[i]);
+    if (equal && greatest) return;
+    texts.add(text);
+    opts.push({text, correct:false, note: equal ? "Der Term ist zwar gleichwertig, aber du hast nicht den größten gemeinsamen Faktor ausgeklammert." : ""});
+  };
+  const divide = o => total.map(t => mono(t.n / o.n, t.p.map((v,i) => v - o.p[i])));
+  const partial = [];
+  for (let d = 1; d < Math.abs(O.n); d++) if (Math.abs(O.n) % d === 0) partial.push(mono(Math.sign(O.n) * d, O.p));
+  O.p.forEach((v,i) => { if (v > 0) { const p = [...O.p]; p[i]--; partial.push(mono(O.n, p)); } });
+  const useful = partial.filter(o => Math.abs(o.n) > 1 || o.p.some(Boolean));
+  const classics = [];
+  if (useful.length) { const o = pick(useful); classics.push([o, divide(o)]); }        // nicht der größte Faktor
+  classics.push([O, inside.filter(m => m.p.some(Boolean))]);                              // 1 vergessen
+  const k = rand(0, inside.length - 1);
+  classics.push([O, inside.map((m,i) => i === k ? mono(-m.n, m.p) : m)]);                 // Vorzeichenfehler
+  if (O.p.some(Boolean)) classics.push([O, inside.map((m,i) => i === k ? multiply(m, mono(1, O.p)) : m)]); // Variable nicht gekürzt
+  for (const [o, ins] of shuffle(classics)) { if (opts.length >= 4) break; add(o, ins); }
+  for (let t = 0; opts.length < 4 && t < 300; t++) add(O, mutateList(inside));
+  return shuffle(opts);
+}
+function withOptions(item) {
+  item.options = item.kind === 3 ? factorOptions(item) : listOptions(item,
+    item.kind === 0 ? sumClassics(item) : item.kind === 1 ? productClassics(item) : expandClassics(item));
+  return item;
+}
+
+function drawRound(kind, level) {
+  const order = kind === 4 ? shuffle([0,1,2,3,0,1,2,3,...shuffle([0,1,2,3]).slice(0,2)]) : Array(10).fill(kind);
+  // Schwer: etwa 7 von 10 Aufgaben mit Dezimalzahlen (nicht beim Ausklammern)
+  const candidates = shuffle(order.flatMap((type,i) => type === 3 ? [] : [i]));
+  const decimalSlots = candidates.slice(0, Math.round(candidates.length * LEVELS[level].decimalShare));
+  const seen = new Set();
+  return order.map((type,i) => {
+    let candidate, tries = 0;
+    do { candidate = withOptions(task(type,level,decimalSlots.includes(i))); tries++; }
+    while (tries < 60 && (seen.has(candidate.question) || !candidate.total.length || candidate.options.length < 4));
+    seen.add(candidate.question);
+    return candidate;
+  });
+}
+function pretty(text) {
+  return text.replace(/\^(\d+)/g, (_,digits) => Array.from(digits,d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join(""));
+}
+
+// ---------- Ablauf ----------
+let mode = 0, round = [], results = [], answered = false, roundLevel = 0;
+const levelNames = ["Leicht", "Mittel", "Schwer"];
+const tabs = kinds.map((title,i) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = title;
+  button.addEventListener("click", () => { if (mode !== i) { mode = i; start(); } });
+  $("tabs").append(button);
+  return button;
+});
+function start(focus = false) {
+  tabs.forEach((tab,i) => tab.setAttribute("aria-pressed", i === mode));
+  roundLevel = Number($("level").value);
+  round = drawRound(mode, roundLevel);
+  results = [];
+  $("exercise").hidden = false;
+  $("summary").hidden = true;
+  showTask(focus);
+}
+function showTask(focus) {
+  answered = false;
+  const item = round[results.length];
+  $("counter").textContent = "Aufgabe " + (results.length + 1) + " von 10";
+  $("progress").value = results.length;
+  $("instruction").textContent = instructions[mode];
+  $("term").textContent = pretty(item.question);
+  $("choices").replaceChildren(...item.options.map((option, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "choice";
+    const key = document.createElement("span");
+    key.className = "key";
+    key.textContent = i + 1;
+    const text = document.createElement("span");
+    text.textContent = pretty(option.text);
+    button.append(key, text);
+    button.addEventListener("click", () => choose(i));
+    return button;
+  }));
+  $("next").hidden = true;
+  $("feedback").textContent = "";
+  if (focus) $("choices").firstChild.focus();
+}
+function choose(index) {
+  if (answered) return;
+  answered = true;
+  const item = round[results.length], option = item.options[index];
+  results.push({answer: option.text, correct: option.correct});
+  [...$("choices").children].forEach((button, i) => {
+    button.disabled = true;
+    if (item.options[i].correct) button.classList.add("is-correct");
+    else if (i === index) button.classList.add("is-wrong");
+    else button.classList.add("dim");
+  });
+  $("feedback").dataset.state = option.correct ? "correct" : "wrong";
+  $("feedback").textContent = option.correct ? "Richtig!" :
+    (option.note || "Leider falsch.") + " Richtig ist " + pretty(item.solution) + ".";
+  $("progress").value = results.length;
+  $("next").textContent = results.length === 10 ? "Auswertung anzeigen" : "Nächste Aufgabe";
+  $("next").hidden = false;
+  $("next").focus();
+}
+function next() {
+  if (results.length < 10) return showTask(true);
+  $("exercise").hidden = true;
+  $("summary").hidden = false;
+  const right = results.filter(r => r.correct).length;
+  $("score").textContent = right + " von 10 richtig";
+  $("scorefill").style.width = right * 10 + "%";
+  $("verdict").textContent = right === 10 ? "Perfekt – alles richtig!" : right >= 8 ? "Sehr gut gemacht!" :
+    right >= 5 ? "Gut! Schau dir die falschen Aufgaben unten noch einmal an." : "Übe noch ein bisschen – unten siehst du die Lösungen.";
+  $("review").replaceChildren(...round.map((item,i) => {
+    const result = results[i];
+    const entry = document.createElement("li");
+    if (!result.correct) entry.className = "wrong";
+    const mark = document.createElement("span");
+    mark.className = "mark";
+    mark.textContent = result.correct ? "✓" : "✗";
+    mark.setAttribute("aria-label", result.correct ? "Richtig" : "Falsch");
+    const question = document.createElement("span");
+    question.className = "q";
+    question.textContent = (i + 1) + ". " + pretty(item.question);
+    const detail = document.createElement("span");
+    detail.className = "meta";
+    detail.textContent = "Deine Antwort: " + pretty(result.answer) + (result.correct ? "" : " · Lösung: " + pretty(item.solution));
+    entry.append(mark, question, detail);
+    if (mode === 4) {
+      const type = document.createElement("span");
+      type.className = "meta";
+      type.textContent = kinds[item.kind];
+      entry.append(type);
+    }
+    return entry;
+  }));
+  $("score").focus();
+  saveResult({
+    mode: kinds[mode], level: levelNames[roundLevel], score: right, total: round.length,
+    created_at: new Date().toISOString(),
+    items: round.map((item, i) => ({ k: item.kind, q: item.question, a: results[i].answer, s: item.solution, c: results[i].correct }))
+  });
+}
+document.addEventListener("keydown", event => {
+  if ($("app").hidden || $("exercise").hidden || answered || /INPUT|SELECT|TEXTAREA/.test(event.target.tagName) || event.altKey || event.ctrlKey || event.metaKey) return;
+  const n = Number(event.key);
+  if (n >= 1 && n <= round[results.length].options.length) choose(n - 1);
+});
+// ---------- Anmeldung und Speichern (Supabase) ----------
+const CFG = window.TERME_CONFIG || {};
+const configured = Boolean(window.supabase && CFG.supabaseUrl && CFG.supabaseKey &&
+  !/DEIN-/.test(CFG.supabaseUrl + CFG.supabaseKey));
+const db = configured ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey) : null;
+let me = null;
+function toEmail(name) {
+  name = name.trim().toLowerCase();
+  if (name.includes("@")) return name;
+  name = name.replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/\s+/g, "-");
+  return name + "@" + (CFG.emailDomain || "schueler.invalid");
+}
+function showLogin(message = "") {
+  me = null;
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("loginError").textContent = message;
+  $("password").value = "";
+  $("codename").focus();
+}
+async function afterLogin(user) {
+  const { data, error } = await db.from("profiles").select("codename, klasse").eq("id", user.id).maybeSingle();
+  if (error || !data) {
+    await db.auth.signOut();
+    return showLogin("Zu diesem Konto gibt es kein Profil. Bitte wende dich an deine Lehrkraft.");
+  }
+  me = { id: user.id, ...data };
+  $("whoami").textContent = me.codename + (me.klasse ? " (" + me.klasse + ")" : "");
+  $("userbar").hidden = false;
+  $("login").hidden = true;
+  $("app").hidden = false;
+  start();
+  await flushPending();
+  loadHistory();
+}
+const pendingKey = () => "terme-offen-" + me.id;
+function readPending() { try { return JSON.parse(localStorage.getItem(pendingKey()) || "[]"); } catch { return []; } }
+function writePending(list) { try { list.length ? localStorage.setItem(pendingKey(), JSON.stringify(list)) : localStorage.removeItem(pendingKey()); } catch {} }
+async function send(payload) {
+  try { const { error } = await db.from("results").insert(payload); return !error; } catch { return false; }
+}
+async function flushPending() {
+  const open = readPending(), failed = [];
+  for (const payload of open) if (!(await send(payload))) failed.push(payload);
+  writePending(failed);
+  return failed.length;
+}
+async function saveResult(payload) {
+  const status = $("saveStatus");
+  if (!db || !me) { status.textContent = ""; return; }
+  status.dataset.state = "";
+  status.textContent = "Ergebnis wird gespeichert …";
+  if (await send(payload)) {
+    status.dataset.state = "ok";
+    status.textContent = "✓ Ergebnis gespeichert.";
+    loadHistory();
+  } else {
+    writePending([...readPending(), payload]);
+    status.dataset.state = "error";
+    status.textContent = "Das Speichern hat gerade nicht geklappt (Internet?). Es wird automatisch nachgeholt, sobald du wieder eine Runde beendest oder dich neu anmeldest.";
+  }
+}
+async function loadHistory() {
+  if (!db || !me) return;
+  if (readPending().length) await flushPending();
+  const { data, error } = await db.from("results").select("created_at, mode, level, score, total")
+    .eq("user_id", me.id).order("created_at", { ascending: false }).limit(5);
+  if (error || !data.length) { $("history").hidden = true; return; }
+  const fmt = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  $("historyList").replaceChildren(...data.map(r => {
+    const li = document.createElement("li");
+    const left = document.createElement("span");
+    const what = document.createElement("span");
+    what.textContent = r.mode + " · " + r.level + " ";
+    const when = document.createElement("span");
+    when.className = "when";
+    when.textContent = fmt.format(new Date(r.created_at));
+    left.append(what, when);
+    const pts = document.createElement("span");
+    pts.className = "pts";
+    pts.textContent = r.score + " / " + r.total;
+    li.append(left, pts);
+    return li;
+  }));
+  $("history").hidden = false;
+}
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("codename").value, password = $("password").value;
+  if (!name.trim() || !password) return;
+  $("loginButton").disabled = true;
+  $("loginError").textContent = "";
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email: toEmail(name), password });
+    if (error) {
+      $("loginError").textContent = /invalid/i.test(error.message) ? "Codename oder Passwort ist falsch." : "Anmeldung nicht möglich: " + error.message;
+      $("password").select();
+    } else await afterLogin(data.user);
+  } catch {
+    $("loginError").textContent = "Keine Verbindung zum Server. Bitte prüfe die Internetverbindung.";
+  } finally {
+    $("loginButton").disabled = false;
+  }
+});
+$("logout").addEventListener("click", async () => { await db.auth.signOut(); showLogin(); });
+async function init() {
+  if (!db) { $("offline").hidden = false; $("app").hidden = false; start(); return; }
+  try {
+    const { data } = await db.auth.getSession();
+    if (data.session) return await afterLogin(data.session.user);
+  } catch {}
+  showLogin();
+}
+
+$("start").addEventListener("click", () => start(true));
+$("repeat").addEventListener("click", () => start(true));
+$("level").addEventListener("change", () => start());
+$("next").addEventListener("click", next);
+init();
+</script>
+</body>
+</html>
