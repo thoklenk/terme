@@ -45,6 +45,17 @@ li .q{font:600 1.15rem/1.4 Georgia,serif}li .meta{color:var(--muted);font-size:.
 #saveStatus{margin:0 0 16px;font-weight:600;color:var(--muted)}#saveStatus[data-state=ok]{color:var(--ok)}
 #history ul{list-style:none;padding:0;margin:0}#history li{display:flex;justify-content:space-between;gap:12px;grid-template-columns:none;padding:8px 0}
 #history .when{color:var(--muted);font-size:.9rem}#history .pts{font-weight:700;white-space:nowrap}
+#stepsBox{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 14px;background:#fbfdfb}
+.steps-title{margin:0 0 6px;font-weight:700}
+.steps{margin:0;padding-left:22px;list-style:decimal}.steps li{padding:6px 0;border:0;display:list-item}
+.step-label{display:block;color:var(--muted);font-size:.92rem}
+.step-math{display:block;font:600 clamp(1.02rem,2.6vw,1.2rem)/1.7 Georgia,serif;overflow-wrap:anywhere}
+.hl{border-radius:5px;padding:1px 4px;margin:0 1px}
+.c0{background:#dbeafe;color:#1e3a8a}.c1{background:#ffe1c7;color:#8a3410}.c2{background:#eadcff;color:#4c1d95}
+.c3{background:#fcdcec;color:#8a1450}.c4{background:#c9f2e9;color:#0f544c}.c5{background:#fdeec0;color:#6f4708}
+button.linkish{border:0;background:none;padding:0;color:var(--green);text-decoration:underline;font-weight:650;margin:0 0 14px}
+#review li>:not(.mark){grid-column:2}#review li .mark{grid-row:1 / span 6;align-self:start}#review details{margin-top:4px}#review summary{cursor:pointer;color:var(--green);font-weight:650;font-size:.92rem}
+#review .steps{margin-top:4px}
 </style>
 </head>
 <body>
@@ -79,6 +90,8 @@ li .q{font:600 1.15rem/1.4 Georgia,serif}li .meta{color:var(--muted);font-size:.
 <div class="choices" id="choices" role="group" aria-label="Antwortmöglichkeiten"></div>
 <p class="hint">Klicke auf das richtige Ergebnis oder drücke die Tasten 1 bis 4.</p>
 <p id="feedback" role="status"></p>
+<div id="stepsBox" hidden><p class="steps-title">So geht’s:</p><div id="stepsContent"></div></div>
+<button type="button" id="showSteps" class="linkish" hidden>Lösungsweg anzeigen</button>
 <div class="actions"><button type="button" class="primary" id="next" hidden>Weiter</button></div>
 </section>
 <section class="card" id="summary" hidden>
@@ -116,24 +129,31 @@ function shuffle(list) {
   }
   return list;
 }
-const vars = "xyz";
+// Buchstaben wechseln von Aufgabe zu Aufgabe (immer 3 verschiedene)
+const VAR_SETS = ["xyz", "xyz", "abc", "abc", "klm", "pqr", "uvw", "rst", "mnk", "abx"];
+let vars = "xyz";
 const constant = [0, 0, 0];
-const decimals = [0.2, 0.4, 0.5, 0.6, 0.8, 1.2, 1.5, 2.5, 0.25, 0.75, 1.25, 3.5];
 // Einstellungen je Stufe. Leicht = früheres Mittel, Mittel = neu (zwischen Leicht und Schwer), Schwer unverändert.
 const LEVELS = [
   { maxCoeff: 9,  terms: [[2,0,0],[1,1,0],[0,2,0],[1,0,0],[0,1,0]], sorts: [2,2], factorParts: 3, productCoeff: 5, productMax: 100,
     baseExp: [1,2], power: [2,3], outsideN: [2,6], outsideExp: [[1,2],[0,1]], insideTerms: [2,2],
-    split: [.3,.15], decimalShare: 0 },
+    mainBig: .45, mainBigRange: [3,3], otherThree: 0,           // weniger Summanden
+    split: [.3,.15], decimalShare: .35, decimalTerm: .3,
+    decimals: [0.5, 1.5, 2.5, 3.5, 0.2, 0.4], productDecimals: [0.5, 1.5, 2.5, 0.2] },
   { maxCoeff: 10, terms: [[2,0,0],[1,1,0],[0,2,0],[1,0,0],[0,1,0],[2,1,0],[1,2,0]], sorts: [2,3], factorParts: 3, productCoeff: 6, productMax: 150,
     baseExp: [1,2], power: [2,3], outsideN: [2,6], outsideExp: [[1,2],[0,2]], insideTerms: [2,3],
-    split: [.45,.2], decimalShare: .4 },
+    mainBig: .7, mainBigRange: [3,4], otherThree: .25,
+    split: [.45,.2], decimalShare: .55, decimalTerm: .45,
+    decimals: [0.5, 1.5, 2.5, 3.5, 0.2, 0.4, 0.6, 0.8, 1.2, 0.25, 0.75], productDecimals: [0.5, 1.5, 2.5, 0.25, 0.2] },
   { maxCoeff: 12, terms: [[3,0,0],[0,2,0],[2,1,0],[0,0,2],[1,1,1],[0,1,2]], sorts: [3,3], factorParts: 3, productCoeff: 6, productMax: 250,
     baseExp: [1,3], power: [2,4], outsideN: [2,7], outsideExp: [[1,3],[0,2]], insideTerms: [3,3],
-    split: [.55,.3], decimalShare: .7 }
+    mainBig: .7, mainBigRange: [3,4], otherThree: .25,
+    split: [.55,.3], decimalShare: .7, decimalTerm: .5,
+    decimals: [0.2, 0.4, 0.5, 0.6, 0.8, 1.2, 1.5, 2.5, 0.25, 0.75, 1.25, 3.5], productDecimals: [0.5, 1.5, 2.5, 0.25, 0.2] }
 ];
 const span = ([a,b]) => rand(a,b);
 function coeff(level, decimal = false) {
-  const magnitude = decimal ? pick(decimals) : rand(1, LEVELS[level].maxCoeff);
+  const magnitude = decimal ? pick(LEVELS[level].decimals) : rand(1, LEVELS[level].maxCoeff);
   return magnitude * (Math.random() < .44 ? -1 : 1);
 }
 function mono(n, p = constant) { return { n: r6(n), p: [...p] }; }
@@ -190,9 +210,10 @@ function body({n,p}, scramble) {
   const l = letters(p, scramble);
   return (Math.abs(n) === 1 && l ? "" : String(Math.abs(n)).replace(".", ",")) + l;
 }
-function sum(list, scramble = null) {
-  return list.map((m,i) => (i ? (m.n < 0 ? " − " : " + ") : (m.n < 0 ? "−" : "")) + body(m, scramble)).join("") || "0";
-}
+function pieces(list, scramble = null) { return list.map(m => ({ neg: m.n < 0, text: body(m, scramble), m })); }
+const opText = (neg, i) => i ? (neg ? " − " : " + ") : (neg ? "−" : "");
+function joinPieces(pcs) { return pcs.map((p,i) => opText(p.neg, i) + p.text).join("") || "0"; }
+function sum(list, scramble = null) { return joinPieces(pieces(list, scramble)); }
 
 function task(kind, level, decimal = false) {
   const q = {level};   // Darstellung der Aufgabe: Variablen gemischt
@@ -201,13 +222,15 @@ function task(kind, level, decimal = false) {
     const patterns = shuffle([...cfg.terms]);
     // Wie viele gleichartige Summanden pro Sorte: oft 3 oder 4 von einer Sorte
     const sorts = patterns.slice(0, span(cfg.sorts));
-    const sizes = sorts.map((_, i) => i === 0 ? (Math.random() < .7 ? rand(3, 4) : 2)
-      : (Math.random() < .25 ? 3 : rand(1, 2)));
+    const sizes = sorts.map((_, i) => i === 0 ? (Math.random() < cfg.mainBig ? span(cfg.mainBigRange) : 2)
+      : (Math.random() < cfg.otherThree ? 3 : rand(1, 2)));
     const pool = sorts.flatMap((p, i) => Array(sizes[i]).fill(p));
-    const list = pool.map((p, i) => mono(coeff(level, decimal && (i === 0 || Math.random() < .5)), p));
+    const list = pool.map((p, i) => mono(coeff(level, decimal && (i === 0 || Math.random() < cfg.decimalTerm)), p));
     list.push(mono(pick([-1,1])));
     const total = fold(list);
-    return { question: sum(shuffle(list), q), solution: sum(total), total, kind, list };
+    shuffle(list);
+    const qp = pieces(list, q);
+    return { question: joinPieces(qp), solution: sum(total), total, kind, list, qp };
   }
   if (kind === 1) {
     // Kleine Zahlen bei Produkten: Basis der Potenz 1–3, übrige Faktoren klein,
@@ -216,7 +239,7 @@ function task(kind, level, decimal = false) {
       const p = i === 0 ? [span(cfg.baseExp),0,0] : pick(cfg.terms);
       const sign = Math.random() < .44 ? -1 : 1;
       const useDecimal = decimal && i > 0 && (i === 1 || Math.random() < .5);
-      const n = i === 0 ? (p[0] === 1 ? rand(2, 3) : rand(1, 3)) * sign : useDecimal ? pick([0.5, 1.5, 2.5, 0.25, 0.2]) * sign : rand(1, cfg.productCoeff) * sign;
+      const n = i === 0 ? (p[0] === 1 ? rand(2, 3) : rand(1, 3)) * sign : useDecimal ? pick(cfg.productDecimals) * sign : rand(1, cfg.productCoeff) * sign;
       const power = i === 0 ? span(cfg.power) : 1;
       return { m: mono(n, p), power };
     });
@@ -233,18 +256,21 @@ function task(kind, level, decimal = false) {
 
   const decOutside = decimal && Math.random() < .5;
   const decInside = decimal && !decOutside ? true : false;
-  const outside = mono(decOutside ? coeff(level, true) : span(cfg.outsideN) * (Math.random() < .4 ? -1 : 1),
+  const outside = mono(decOutside ? coeff(level, true) : span(cfg.outsideN) * (kind === 2 && Math.random() < .4 ? -1 : 1),
     [span(cfg.outsideExp[0]), span(cfg.outsideExp[1]), 0]);
   const patterns = shuffle([...cfg.terms]);
   const inside = shuffle([mono(pick([-1,1])), ...patterns.slice(0,span(cfg.insideTerms)).map((p,i) => mono(coeff(level, decInside && i === 0),p))]);
   const total = inside.map(m => multiply(m,outside));
-  const factoredText = sum([outside]) + "(" + sum(inside) + ")";
   if (kind === 2) {
     const question = Math.random() < .65 ? sum([outside], q) + "(" + sum(inside, q) + ")" : "(" + sum(inside, q) + ") · (" + sum([outside], q) + ")";
     return {question, solution:sum(total), total, kind, outside, inside};
   }
-  const common = mono(Math.abs(outside.n),outside.p);
-  return {question:sum(shuffle([...total]), q), solution:factoredText, total, kind, common, outside, inside};
+  // Ausklammern: nur positive Faktoren; Reihenfolge in der Klammer wie in der Aufgabe
+  const common = mono(outside.n, outside.p);
+  const shown = shuffle([...total]);
+  const rests = shown.map(t => mono(t.n / outside.n, t.p.map((v,i) => v - outside.p[i])));
+  const qp = pieces(shown, q);
+  return {question: joinPieces(qp), solution: sum([outside]) + "(" + sum(rests) + ")", total: shown, kind, common, outside, inside: rests, qp};
 }
 
 // ---------- Falsche Antwortmöglichkeiten (typische Fehler) ----------
@@ -346,15 +372,122 @@ function withOptions(item) {
   return item;
 }
 
+// ---------- Lösungsweg (farbig) ----------
+// Ein Schritt = { label, parts: [ {t: Text, c: Farbnummer oder undefined} ] }
+const num = n => String(Math.abs(n)).replace(".", ",");
+const signedNum = n => (n < 0 ? "(−" + num(n) + ")" : num(n));
+const pow = (l, e) => l + (e === 1 ? "" : "^" + e);
+const T = (t, c) => ({ t, c });
+function coloredSum(pcs, colorOf) {
+  return pcs.flatMap((p, i) => [T(opText(p.neg, i)), T(p.text, colorOf(p, i))]);
+}
+function sumSteps(item) {
+  const keys = item.total.map(m => m.p.join(","));
+  item.list.forEach(m => { const k = m.p.join(","); if (!keys.includes(k)) keys.push(k); });
+  const color = m => keys.indexOf(m.p.join(","));
+  const groups = keys.map(k => item.list.filter(m => m.p.join(",") === k));
+  const step2 = [];
+  groups.forEach((g, gi) => {
+    const l = letters(g[0].p);
+    if (g.length === 1) {
+      step2.push(T(opText(g[0].n < 0, gi)), T(body(g[0]), gi));
+    } else {
+      step2.push(T(gi ? " + " : ""), T("(" + g.map((m, j) => opText(m.n < 0, j) + num(m.n)).join("") + ")" + l, gi));
+    }
+  });
+  return [
+    { label: "Gleichartige Summanden haben die gleiche Farbe:", parts: coloredSum(item.qp, p => color(p.m)) },
+    { label: "Die Zahlen vor gleichen Variablen zusammenrechnen:", parts: step2 },
+    { label: "Ergebnis:", parts: item.total.length ? coloredSum(pieces(item.total), p => color(p.m)) : [T("0")] }
+  ];
+}
+function productSteps(item) {
+  const steps = [];
+  const powered = item.raw.map(({ m, power }) => ({ m, power, r: mono(m.n ** power, m.p.map(v => v * power)) }));
+  const powers = powered.filter(x => x.power > 1);
+  if (powers.length) {
+    steps.push({ label: "Potenz auflösen (Zahl und jede Variable hoch " + powers[0].power + "):", parts: powers.flatMap(({ m, power, r }, i) => [
+      T(i ? "   " : ""), T("(" + sum([m]) + ")^" + power + " = " + (m.n === 1 ? "" : signedNum(m.n) + "^" + power + " · " + (/^[a-z]$/.test(letters(m.p)) ? letters(m.p) : "(" + letters(m.p) + ")") + "^" + power + " = ")), T(sum([r])) ]) });
+  }
+  const t = item.total[0];
+  steps.push({ label: "Zahlen multiplizieren:", parts: [T(powered.map(x => signedNum(x.r.n)).join(" · ") + " = " + (t.n < 0 ? "−" : "") + num(t.n), 0)] });
+  const varParts = [];
+  [...vars].forEach((l, i) => {
+    const exps = powered.map(x => x.r.p[i]).filter(Boolean);
+    if (exps.length < 2) return;   // kommt nur einmal vor: bleibt, wie es ist
+    if (varParts.length) varParts.push(T("   "));
+    varParts.push(T(exps.map(e => pow(l, e)).join(" · ") + " = " + pow(l, t.p[i]) + (exps.length > 1 ? "  (" + exps.join(" + ") + " = " + t.p[i] + ")" : ""), i + 1));
+  });
+  if (varParts.length) steps.push({ label: "Gleiche Variablen zusammenfassen – Hochzahlen addieren:", parts: varParts });
+  const result = [T((t.n < 0 ? "−" : "") + (Math.abs(t.n) === 1 && t.p.some(Boolean) ? "" : num(t.n)), 0)];
+  [...vars].forEach((l, i) => { if (t.p[i]) result.push(T(pow(l, t.p[i]), i + 1)); });
+  steps.push({ label: "Ergebnis:", parts: result });
+  return steps;
+}
+function expandSteps(item) {
+  const { outside: O, inside } = item;
+  const o = sum([O]), oShown = O.n < 0 ? "(" + o + ")" : o;
+  const first = [];
+  inside.forEach((m, j) => {
+    first.push(T(j ? " + " : ""), T(oShown, 0), T(" · "), T(m.n < 0 ? "(" + sum([m]) + ")" : sum([m]), j + 1));
+  });
+  return [
+    { label: "Jeden Summanden in der Klammer mit " + o + " multiplizieren:", parts: first },
+    { label: "Zahlen multiplizieren, Hochzahlen gleicher Variablen addieren:", parts: coloredSum(pieces(item.total), (p, i) => i + 1) }
+  ];
+}
+function factorSteps(item) {
+  const F = item.common, f = sum([F]);
+  const numbers = item.total.map(m => num(m.n));
+  const common = letters(F.p);
+  const second = [];
+  item.total.forEach((m, j) => {
+    const rest = item.inside[j];
+    second.push(T(opText(m.n < 0, j)), T(f, 0), T(" · " + (rest.p.some(Boolean) || Math.abs(rest.n) !== 1 ? body(rest) : "1")));
+  });
+  return [
+    { label: "Größten gemeinsamen Faktor suchen:", parts: [
+      T("größter gemeinsamer Teiler von " + numbers.join(", ") + " ist " + num(F.n) + "; gemeinsame Variablen: " + (common || "keine") + "  →  "), T(f, 0) ] },
+    { label: "Jeden Summanden als Faktor · Rest schreiben:", parts: second },
+    { label: "Ausklammern:", parts: [T(f, 0), T("(" + sum(item.inside) + ")")] }
+  ];
+}
+function withSteps(item) {
+  item.steps = [sumSteps, productSteps, expandSteps, factorSteps][item.kind](item);
+  return item;
+}
+function renderSteps(steps) {
+  const list = document.createElement("ol");
+  list.className = "steps";
+  for (const step of steps) {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.className = "step-label";
+    label.textContent = pretty(step.label);
+    const math = document.createElement("span");
+    math.className = "step-math";
+    for (const part of step.parts) {
+      if (!part.t) continue;
+      const span = document.createElement("span");
+      span.textContent = pretty(part.t);
+      if (part.c !== undefined) span.className = "hl c" + (part.c % 6);
+      math.append(span);
+    }
+    li.append(label, math);
+    list.append(li);
+  }
+  return list;
+}
+
 function drawRound(kind, level) {
   const order = kind === 4 ? shuffle([0,1,2,3,0,1,2,3,...shuffle([0,1,2,3]).slice(0,2)]) : Array(10).fill(kind);
-  // Schwer: etwa 7 von 10 Aufgaben mit Dezimalzahlen (nicht beim Ausklammern)
+  // Anteil der Aufgaben mit Dezimalzahlen je Stufe (nicht beim Ausklammern)
   const candidates = shuffle(order.flatMap((type,i) => type === 3 ? [] : [i]));
   const decimalSlots = candidates.slice(0, Math.round(candidates.length * LEVELS[level].decimalShare));
   const seen = new Set();
   return order.map((type,i) => {
     let candidate, tries = 0;
-    do { candidate = withOptions(task(type,level,decimalSlots.includes(i))); tries++; }
+    do { vars = pick(VAR_SETS); candidate = withSteps(withOptions(task(type,level,decimalSlots.includes(i)))); candidate.vars = vars; tries++; }
     while (tries < 60 && (seen.has(candidate.question) || !candidate.total.length || candidate.options.length < 4));
     seen.add(candidate.question);
     return candidate;
@@ -406,6 +539,8 @@ function showTask(focus) {
   }));
   $("next").hidden = true;
   $("feedback").textContent = "";
+  $("stepsBox").hidden = true;
+  $("showSteps").hidden = true;
   if (focus) $("choices").firstChild.focus();
 }
 function choose(index) {
@@ -422,6 +557,9 @@ function choose(index) {
   $("feedback").dataset.state = option.correct ? "correct" : "wrong";
   $("feedback").textContent = option.correct ? "Richtig!" :
     (option.note || "Leider falsch.") + " Richtig ist " + pretty(item.solution) + ".";
+  $("stepsContent").replaceChildren(renderSteps(item.steps));
+  $("stepsBox").hidden = option.correct;
+  $("showSteps").hidden = !option.correct;
   $("progress").value = results.length;
   $("next").textContent = results.length === 10 ? "Auswertung anzeigen" : "Nächste Aufgabe";
   $("next").hidden = false;
@@ -451,6 +589,13 @@ function next() {
     detail.className = "meta";
     detail.textContent = "Deine Antwort: " + pretty(result.answer) + (result.correct ? "" : " · Lösung: " + pretty(item.solution));
     entry.append(mark, question, detail);
+    if (!result.correct) {
+      const more = document.createElement("details");
+      const label = document.createElement("summary");
+      label.textContent = "Lösungsweg";
+      more.append(label, renderSteps(item.steps));
+      entry.append(more);
+    }
     if (mode === 4) {
       const type = document.createElement("span");
       type.className = "meta";
@@ -589,6 +734,7 @@ $("start").addEventListener("click", () => start(true));
 $("repeat").addEventListener("click", () => start(true));
 $("level").addEventListener("change", () => start());
 $("next").addEventListener("click", next);
+$("showSteps").addEventListener("click", () => { $("stepsBox").hidden = false; $("showSteps").hidden = true; });
 init();
 </script>
 </body>
